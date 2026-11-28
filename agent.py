@@ -69,15 +69,21 @@ def run_agent(question, max_steps=6, max_eur=0.01, max_tokens=20000):
         messages.append({"role":"user", "content":results})
     return "max_steps", f"{max_steps} steps used, spent €{spent:.5f}"
 
-question = "What is the average 1 year return of ETFs in data.csv?"
 
-runs = [
-    (question, {}),
-    (question, {"max_steps": 1}),
-    (question, {"max_eur": 0.00001}),
-    ("What is the average return1y in nofile.csv?", {}),
-]
-for q, limits in runs:
-    status, text = run_agent(q, **limits)
-    print(f"→ {status}: {text}")
-    print()
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) > 1:
+        question = " ".join(sys.argv[1:])
+    else:
+        question = "What is the average 1 year return of ETFs in data.csv?"
+    runs = [
+        (question, {}),
+        (question, {"max_steps": 1}),
+        (question, {"max_eur": 0.00001}),
+        ("What is the average return1y in nofile.csv?", {}),
+    ]
+    for q, limits in runs:
+        status, text = run_agent(q, **limits)
+        print(f"→ {status}: {text}")
+        print()
