@@ -2,9 +2,13 @@ import time
 from agent import client, MODEL, cost_eur
 LOG=[]
 
+LAST = {}
+
 def ask(role, prompt):
     start = time.time()
-    resp = client.messages.create(model=MODEL, max_tokens=8000, messages=[{"role": "user", "content": prompt}])
+    resp = client.messages.create(model=MODEL, max_tokens=16000, messages=[{"role": "user", "content": prompt}])
+    if resp.stop_reason == "max_tokens":
+        print(f"!! {role} was CUT OFF at {resp.usage.output_tokens} tokens")
     text= "".join(b.text for b in resp.content if b.type =="text")
     row = {"role": role, "in": resp.usage.input_tokens, "out": resp.usage.output_tokens,
             "eur": cost_eur(resp.usage), "sec": time.time() - start }
@@ -15,10 +19,11 @@ def ask(role, prompt):
 DATA = open ("penguins_dq.csv", encoding="utf-8").read()
 
 def chain():
-    issues = ask("find", "Here is a CSV. Data Rows are numbered from 1. List every data-quality problem, one per line: row | column | problem " + DATA)
+    issues = ask("find", "Here is a CSV. Each line starts with its row number. List every data-quality problem, one line per row: row | column | problem, e.g. '51 | body_mass_g | negative'. Never put several rows on one line. " + slice_data(HEADER))
+    LAST["found"] = issues
     if "|" not in issues:
-        return "stopped at find: no list came back + [:issues]"
-    ranked = ask("rank","Group these data-quality findings by type and rank the groups by impact" "on an analysis of penguin body size. Keep the row numbers " + issues)
+        return "stopped at find: no list came back\n" + issues[:600]
+    ranked = ask("rank","Group these data-quality findings by type and rank the groups by impact on an analysis of penguin body size. Keep the row numbers " + issues)
     return ask("write", "Write a short data-quality report. Start with a 2-3 sentence executive summary: verdict, key numer, next step. Then the groups, with row numbers " + ranked)
 
 import json
@@ -41,8 +46,8 @@ def parse_json(text):
 def run_worker(w):
     return w["name"], ask(w["name"],
         w["instructions"] + "\nEach line starts with its row number. List every data-quality "
-        "problem, one per line: row | column | problem. Put repeated problems on one line, "
-        "e.g. 'sex | empty | rows 4, 9, 10'.\n\n" + slice_data(w["columns"]))
+        "problem, one line per row: row | column | problem, e.g. '51 | body_mass_g | negative'. "
+        "Never put several rows on one line.\n\n" + slice_data(w["columns"]))
 
 def orchestrator():
     plan = parse_json(ask("plan",
@@ -63,6 +68,7 @@ def orchestrator():
         found = list(pool.map(run_worker, plan["workers"]))
 
     notes = "\n\n".join(f"## {name}\n{text}" for name, text in found)
+    LAST["found"] = notes
     return ask("merge", "Write a data-quality report from these workers' findings. Start with a "
                "2-3 sentence executive summary: verdict, key number, next step. Then the problems "
                "grouped by type, with row numbers. Say if anything looks incomplete.\n\n" + notes)
